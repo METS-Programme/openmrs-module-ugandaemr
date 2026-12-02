@@ -99,7 +99,7 @@ import static org.openmrs.module.ugandaemr.metadata.core.EncounterTypes.TRANSFER
 import static org.openmrs.module.ugandaemr.metadata.core.location.LocationOrganization.PARENT_UUID;
 import static org.openmrs.module.ugandaemr.metadata.core.PatientIdentifierTypes.ART_PATIENT_NUMBER_UUID;
 import static org.openmrs.module.ugandaemr.metadata.core.PatientIdentifierTypes.HIV_CARE_NUMBER_UUID;
-import static org.openmrs.module.ugandaemr.metadata.core.PatientIdentifierTypes.NATIONAL_ID_UUID;
+import static org.openmrs.module.ugandaemr.metadata.core.PatientIdentifierTypes.OPENMRS_ID_UUID;
 import static org.openmrs.module.ugandaemr.metadata.core.Programs.TB_PROGRAM_UUID;
 import static org.openmrs.module.ugandaemr.metadata.core.Programs.MCH_PROGRAM_UUID;
 
@@ -1980,19 +1980,24 @@ public class UgandaEMRServiceImpl extends BaseOpenmrsService implements UgandaEM
      * @return
      */
     public void initializePrimaryIdentifierTypeMapping() {
-        // The primary identifier type now uses metadata mapping instead of a global property
+        // The primary identifier type is configured via metadata mapping instead of a global
+        // property. Only set it when it is unset (e.g. on a fresh install), defaulting to the
+        // OpenMRS ID. Never overwrite an existing configuration: deployments configure this
+        // mapping themselves (e.g. through the Initializer metadatatermmappings CSV), and the
+        // previous behaviour of forcing National ID on every startup clobbered that
+        // configuration.
         MetadataMappingService metadataMappingService = Context.getService(MetadataMappingService.class);
         MetadataTermMapping primaryIdentifierTypeMapping = metadataMappingService.getMetadataTermMapping(
                 EmrApiConstants.EMR_METADATA_SOURCE_NAME,
                 EmrApiConstants.PRIMARY_IDENTIFIER_TYPE
         );
-        PatientIdentifierType openmrsIdType = Context.getPatientService()
-                .getPatientIdentifierTypeByUuid(NATIONAL_ID_UUID);
-
-        // Overwrite if not set yet
-        if (!openmrsIdType.getUuid().equals(primaryIdentifierTypeMapping.getMetadataUuid())) {
-            primaryIdentifierTypeMapping.setMappedObject(openmrsIdType);
-            metadataMappingService.saveMetadataTermMapping(primaryIdentifierTypeMapping);
+        if (primaryIdentifierTypeMapping != null && primaryIdentifierTypeMapping.getMetadataUuid() == null) {
+            PatientIdentifierType openmrsIdType = Context.getPatientService()
+                    .getPatientIdentifierTypeByUuid(OPENMRS_ID_UUID);
+            if (openmrsIdType != null) {
+                primaryIdentifierTypeMapping.setMappedObject(openmrsIdType);
+                metadataMappingService.saveMetadataTermMapping(primaryIdentifierTypeMapping);
+            }
         }
     }
 
